@@ -1,3 +1,4 @@
+from ast import Tuple
 import os
 from cs336_basics.pretokenization_example import find_chunk_boundaries
 import regex as re
@@ -79,8 +80,14 @@ def run_train_bpe(
     total = pretokenize(input_path, special_tokens)
 
 
-
+    merges = list()
+    vocab = {i: bytes([i]) for i in range(256)}
     word_bytes = {}
+
+    for k in special_tokens:
+        vocab[len(vocab)] = k.encode()
+    
+
 
     for pretoken, count in total.items():
 
@@ -101,60 +108,74 @@ def run_train_bpe(
             
             pair_to_words[pair].add(byte_sequence)
     
-    best_pair = max(pairs_counts, key=lambda x: (pairs_counts[x], x))
 
-    for word in list(pair_to_words[best_pair]):
-        count = word_bytes[word]
+    while len(vocab) < vocab_size:
 
-        new_word = []
+        best_pair = max(pairs_counts, key=lambda x: (pairs_counts[x], x))
+        merges.append(best_pair)
 
-        i = 0
+        vocab[len(vocab)] = best_pair[0] + best_pair[1]
 
-        while i < len(word):
 
-            if (
-                i < len(word) - 1
-                and (word[i], word[i+1]) == best_pair
-            ):
-                new_word.append(word[i] + word[i+1])
-                i += 2
-            else:
-                new_word.append(word[i])
-                i += 1
+        for word in list(pair_to_words[best_pair]):
+            count = word_bytes[word]
+
+            new_word = []
+
+            i = 0
+
+            while i < len(word):
+
+                if (
+                    i < len(word) - 1
+                    and (word[i], word[i+1]) == best_pair
+                ):
+                    new_word.append(word[i] + word[i+1])
+                    i += 2
+                else:
+                    new_word.append(word[i])
+                    i += 1
+            
+            new_word = tuple(new_word)
+
+            old_pairs = [
+                (word[i], word[i+1])
+                for i in range(len(word) - 1)
+            ]
+
+            for pair in old_pairs:
+                pairs_counts[pair] -= count
+
+                if pairs_counts[pair] == 0:
+                    del pairs_counts[pair]
+            
+            for pair in set(old_pairs):
+                pair_to_words[pair].discard(word)
+
+                if not pair_to_words[pair]:
+                    del pair_to_words[pair]
+
+
+            del word_bytes[word]
+            word_bytes[new_word] = count
+
+            new_pairs = [
+                (new_word[i], new_word[i+1])
+                for i in range(len(new_word) - 1)
+            ]
+
+            for pair in new_pairs:
+                pairs_counts[pair] += count
+            
+            for pair in set(new_pairs):
+                pair_to_words.setdefault(pair, set()).add(new_word)
+
+
+
+    
+    return (vocab, merges)
         
-        new_word = tuple(new_word)
 
-        old_pairs = [
-            (word[i], word[i+1])
-            for i in range(len(word) - 1)
-        ]
-
-        for pair in old_pairs:
-            pairs_counts[pair] -= count
-
-            if pairs_counts[pair] == 0:
-                del pairs_counts[pair]
-        
-        for pair in set(old_pairs):
-            pair_to_words[pair].discard(word)
-
-            if not pair_to_words[pair]:
-                del pair_to_words[pair]
-
-
-        del word_bytes[word]
-        word_bytes[new_word] = count
-
-        new_pairs = [
-             (new_word[i], new_word[i+1])
-            for i in range(len(new_word) - 1)
-        ]
-
-        for pair in new_pairs:
-            pairs_counts[pair] += count
-        
-        for pair in set(new_pairs):
-            pair_to_words.setdefault(pair, set()).add(new_word)
 
     
 
