@@ -1,9 +1,15 @@
 from ast import Tuple
 import os
+
+from pytest import Parser
 from cs336_basics.pretokenization_example import find_chunk_boundaries
 import regex as re
 from collections import Counter
 from multiprocessing import Pool
+from argparse import ArgumentParser
+import pickle
+
+from tests.conftest import vocab_size
 
 def process_chunk(input_path, start, end, special_tokens): # for start, end in zip(boundaries[:-1], boundaries[1:]):
         
@@ -174,20 +180,22 @@ def run_train_bpe(
 
     
     return (vocab, merges)
-        
 
 
-    
+if __name__ == "__main__":
+
+    parser = ArgumentParser()
+
+    parser.add_argument("--path")
+    parser.add_argument("--vocab_size", type=int)
+
+    args = parser.parse_args()
+
+    vocab, merges = run_train_bpe(input_path=args.path, vocab_size=args.vocab_size, special_tokens=["<|endoftext|>"])
+
+    f_vocab = open(b"data/vocab.pkl","wb")
+    f_merges = open(b"data/merges.pkl","wb")
 
 
-      
-
-
-
-    
-
-
-    
-
-    
-
+    pickle.dump(vocab, f_vocab)
+    pickle.dump(merges, f_merges)
