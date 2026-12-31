@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from heapq import merge
 import os
 from collections.abc import Iterable
 from typing import IO, Any, BinaryIO
@@ -9,10 +8,8 @@ import numpy.typing as npt
 import torch
 from jaxtyping import Bool, Float, Int
 from torch import Tensor
-from torch.nn import Linear
-from cs336_basics import train_bpe, tokenizer
-from cs336_basics.linear import LinearModule
-from cs336_basics.embedding import Embedding
+
+from cs336_basics import layers, train_bpe, tokenizer
 
 
 def run_linear(
@@ -33,10 +30,7 @@ def run_linear(
     Returns:
         Float[Tensor, "... d_out"]: The transformed output of your linear module.
     """
-
-
-
-    linear = LinearModule(in_features=d_in, out_features=d_out)
+    linear = layers.Linear(in_features=d_in, out_features=d_out)
     linear.load_state_dict({"weight": weights})
 
     return linear(in_features)
@@ -60,10 +54,7 @@ def run_embedding(
     Returns:
         Float[Tensor, "... d_model"]: Batch of embeddings returned by your Embedding layer.
     """
-
-
-
-    embedder = Embedding(num_embeddings=vocab_size, embedding_dim=d_model)
+    embedder = layers.Embedding(num_embeddings=vocab_size, embedding_dim=d_model)
     embedder.load_state_dict({"embed_matrix": weights})
 
     return embedder(token_ids)
@@ -393,7 +384,14 @@ def run_rmsnorm(
         Float[Tensor,"... d_model"]: Tensor of with the same shape as `in_features` with the output of running
         RMSNorm of the `in_features`.
     """
-    raise NotImplementedError
+
+    rmsnorm = layers.RMSNorm(d_model=d_model, eps=eps)
+    rmsnorm.load_state_dict({"g": weights})
+
+    return rmsnorm(in_features)
+
+
+
 
 
 def run_silu(in_features: Float[Tensor, " ..."]) -> Float[Tensor, " ..."]:
