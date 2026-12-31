@@ -1,5 +1,6 @@
 import torch
 from torch import nn
+from einops import einsum, rearrange
 
 
 class Linear(nn.Module):
@@ -63,3 +64,27 @@ class SwiGLU(nn.Module):
         output = self.w2(activated_gate * up)
 
         return output
+
+class RotaryPositionalEmbedding(nn.Module):
+
+    def __init__(self, theta: float, d_k: int, max_seq_len: int, device=None):
+        super().__init__()
+
+        ks = torch.arange(start = 1, end = d_k // 2 + 1, device=device)
+        ks = 1 / (theta**((2*ks - 2) / d_k))
+        tokens = torch.arange(end = max_seq_len, device=device)
+
+        self.register_buffer("theta", torch.outer(tokens, ks), persistent=False)
+
+    def forward(self, x: torch.Tensor, token_positions: torch.Tensor) -> torch.Tensor:
+        
+
+        x = rearrange(x, '... (p c2) -> ... p c2', c2 = 2)
+        x, y = torch.unbind(x, dim = -1)
+
+        sin, cos = torch.sin(self.theta[token_positions]), torch.cos(self.theta[token_positions])
+        
+        a = cos * x - sin * y
+        b = sin * x + cos * y
+        
+        return rearrange(torch.stack((a,b), -1), '... p c2 -> ... (p c2)', c2 = 2)
