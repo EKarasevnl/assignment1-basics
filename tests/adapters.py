@@ -9,7 +9,9 @@ import numpy.typing as npt
 import torch
 from jaxtyping import Bool, Float, Int
 from torch import Tensor
+from torch.nn import Linear
 from cs336_basics import train_bpe, tokenizer
+from cs336_basics.linear import LinearModule
 
 
 def run_linear(
@@ -31,7 +33,12 @@ def run_linear(
         Float[Tensor, "... d_out"]: The transformed output of your linear module.
     """
 
-    raise NotImplementedError
+
+
+    linear = LinearModule(in_features=d_in, out_features=d_out)
+    linear.load_state_dict({"weight": weights})
+
+    return linear(in_features)
 
 
 def run_embedding(
