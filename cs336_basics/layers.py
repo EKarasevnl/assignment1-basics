@@ -88,3 +88,13 @@ class RotaryPositionalEmbedding(nn.Module):
         b = sin * x + cos * y
         
         return rearrange(torch.stack((a,b), -1), '... p c2 -> ... (p c2)', c2 = 2)
+
+def softmax(input: torch.Tensor, dim: int):
+
+    maxVal = torch.max(input, dim=dim, keepdim=True).values
+    inputExp = torch.exp(input - maxVal)
+
+    denominator = torch.sum(inputExp, dim=dim, keepdim=True)
+    numerator = inputExp 
+
+    return numerator / denominator
