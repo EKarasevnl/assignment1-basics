@@ -112,7 +112,8 @@ def run_scaled_dot_product_attention(
     Returns:
         Float[Tensor, " ... queries d_v"]: Output of SDPA
     """
-    raise NotImplementedError
+    
+    return layers.scaled_dot_product_attention(K, Q, V, mask=mask)
 
 
 def run_multihead_self_attention(

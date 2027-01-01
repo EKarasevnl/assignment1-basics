@@ -98,3 +98,15 @@ def softmax(input: torch.Tensor, dim: int):
     numerator = inputExp 
 
     return numerator / denominator
+
+def scaled_dot_product_attention(k: torch.Tensor, q: torch.Tensor, v: torch.Tensor, mask: torch.Tensor = None):
+
+    
+    prescores = q @ torch.transpose(k, -1, -2) / torch.sqrt(torch.Tensor([q.shape[-1]]))
+
+    if mask != None:
+        prescores = prescores.masked_fill(torch.logical_not(mask), -torch.inf)
+
+    scores = softmax(input=prescores, dim=-1)
+
+    return scores @ v
