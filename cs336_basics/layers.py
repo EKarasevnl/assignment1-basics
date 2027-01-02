@@ -1,3 +1,4 @@
+from secrets import token_urlsafe
 import torch
 from torch import nn
 from einops import einsum, rearrange
@@ -110,3 +111,51 @@ def scaled_dot_product_attention(k: torch.Tensor, q: torch.Tensor, v: torch.Tens
     scores = softmax(input=prescores, dim=-1)
 
     return scores @ v
+
+class MultiHeadAttention(nn.Module):
+
+    def __init__(self, d_model: int, num_heads: int, max_seq_len: int = None, theta: float = None):
+        super().__init__()
+        
+        self.rope = None
+        
+        if theta != None:
+            self.rope = RotaryPositionalEmbedding(theta=theta, d_k=d_model//num_heads, max_seq_len=max_seq_len)
+
+        if d_model % num_heads != 0:
+            raise Exception("d_model must be divisible by num_heads")
+
+        self.d_model = d_model
+        self.num_heads = num_heads
+
+        self.w_q = Linear(d_model, d_model)
+        self.w_k = Linear(d_model, d_model)
+        self.w_v = Linear(d_model, d_model)
+
+        self.w_o = Linear(d_model, d_model)
+
+    def forward(self, x, token_positions = None):
+
+        v = rearrange(self.w_v(x), "... (num_heads d_h) -> ... num_heads d_h", num_heads = self.num_heads).transpose(-2, -3)
+        k =  rearrange(self.w_k(x), "... (num_heads d_h) -> ... num_heads d_h", num_heads = self.num_heads).transpose(-2, -3)
+        q =  rearrange(self.w_q(x), "... (num_heads d_h) -> ... num_heads d_h", num_heads = self.num_heads).transpose(-2, -3)
+
+        if token_positions == None:
+            token_positions = torch.arange(q.shape[-2])
+       
+        if self.rope != None:
+            q = self.rope(q, token_positions)
+            k = self.rope(k, token_positions)
+
+
+        multihead = scaled_dot_product_attention(k, q, v, mask=torch.tril(torch.ones((v.shape[-2], v.shape[-2]), dtype=bool)))
+
+        multihead_concat = rearrange(multihead.transpose(-3, -2), "... num_heads d_h -> ... (num_heads d_h)")
+
+        return self.w_o(multihead_concat)
+
+        
+
+
+
+        
