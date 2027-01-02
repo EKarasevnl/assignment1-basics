@@ -55,7 +55,7 @@ def run_embedding(
         Float[Tensor, "... d_model"]: Batch of embeddings returned by your Embedding layer.
     """
     embedder = layers.Embedding(num_embeddings=vocab_size, embedding_dim=d_model)
-    embedder.load_state_dict({"embed_matrix": weights})
+    embedder.load_state_dict({"weight": weights})
 
     return embedder(token_ids)
 
@@ -149,7 +149,7 @@ def run_multihead_self_attention(
     """
 
     mha = layers.MultiHeadAttention(d_model=d_model, num_heads=num_heads)
-    mha.load_state_dict({"w_q.weight": q_proj_weight, "w_k.weight": k_proj_weight, "w_v.weight": v_proj_weight, "w_o.weight": o_proj_weight})
+    mha.load_state_dict({"q_proj.weight": q_proj_weight, "k_proj.weight": k_proj_weight, "v_proj.weight": v_proj_weight, "output_proj.weight": o_proj_weight})
 
     return mha(in_features)
 
@@ -195,7 +195,7 @@ def run_multihead_self_attention_with_rope(
 
 
     mha = layers.MultiHeadAttention(d_model=d_model, num_heads=num_heads, max_seq_len=max_seq_len, theta=theta)
-    mha.load_state_dict({"w_q.weight": q_proj_weight, "w_k.weight": k_proj_weight, "w_v.weight": v_proj_weight, "w_o.weight": o_proj_weight})
+    mha.load_state_dict({"q_proj.weight": q_proj_weight, "k_proj.weight": k_proj_weight, "v_proj.weight": v_proj_weight, "output_proj.weight": o_proj_weight})
 
     return mha(in_features, token_positions)
 
@@ -295,7 +295,15 @@ def run_transformer_block(
         Float[Tensor, "batch sequence_length d_model"] Tensor with the output of
         running the Transformer block on the input features while using RoPE.
     """
-    raise NotImplementedError
+    block = layers.TransformerBlock(
+        d_model=d_model,
+        num_heads=num_heads,
+        d_ff=d_ff,
+        max_seq_len=max_seq_len,
+        theta=theta,
+    )
+    block.load_state_dict(weights)
+    return block(in_features)
 
 
 def run_transformer_lm(
@@ -377,7 +385,12 @@ def run_transformer_lm(
         Float[Tensor, "batch_size sequence_length vocab_size"]: Tensor with the predicted unnormalized
         next-word distribution for each token.
     """
-    raise NotImplementedError
+    transformerLM = layers.TransformerLM(d_model=d_model, num_heads=num_heads, d_ff=d_ff, vocab_size=vocab_size, context_length=context_length,
+                                        num_layers=num_layers, theta=rope_theta)
+    
+    transformerLM.load_state_dict(weights)
+
+    return transformerLM(in_indices)
 
 
 def run_rmsnorm(
@@ -402,7 +415,7 @@ def run_rmsnorm(
     """
 
     rmsnorm = layers.RMSNorm(d_model=d_model, eps=eps)
-    rmsnorm.load_state_dict({"g": weights})
+    rmsnorm.load_state_dict({"weight": weights})
 
     return rmsnorm(in_features)
 
@@ -421,7 +434,8 @@ def run_silu(in_features: Float[Tensor, " ..."]) -> Float[Tensor, " ..."]:
         Float[Tensor,"..."]: of with the same shape as `in_features` with the output of applying
         SiLU to each element.
     """
-    raise NotImplementedError
+    
+    return layers.s
 
 
 def run_get_batch(

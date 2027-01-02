@@ -1,6 +1,5 @@
-from secrets import token_urlsafe
 import torch
-from torch import nn
+from torch import nn, rms_norm
 from einops import einsum, rearrange
 
 
@@ -23,17 +22,17 @@ class Embedding(nn.Module):
 
         weight = torch.empty(num_embeddings, embedding_dim, device=device, dtype=dtype)
         nn.init.trunc_normal_(weight, mean=0, std=1, a=-3, b=3)
-        self.embed_matrix = nn.Parameter(weight)
+        self.weight = nn.Parameter(weight)
 
     def forward(self, token_ids: torch.Tensor):
-        return self.embed_matrix[token_ids]
+        return self.weight[token_ids]
 
 
 class RMSNorm(nn.Module):
     def __init__(self, d_model: int, eps: float = 1e-5, device=None, dtype=None):
         super().__init__()
 
-        self.g = nn.Parameter(torch.ones(d_model, device=device, dtype=dtype))
+        self.weight = nn.Parameter(torch.ones(d_model, device=device, dtype=dtype))
         self.eps = eps
         self.d_model = d_model
 
@@ -43,7 +42,7 @@ class RMSNorm(nn.Module):
 
         rms = torch.sqrt(torch.mean(x**2, dim=-1, keepdim=True) + self.eps)
 
-        x = x / rms * self.g
+        x = x / rms * self.weight
 
         return x.to(in_dtype)
 
@@ -128,17 +127,17 @@ class MultiHeadAttention(nn.Module):
         self.d_model = d_model
         self.num_heads = num_heads
 
-        self.w_q = Linear(d_model, d_model)
-        self.w_k = Linear(d_model, d_model)
-        self.w_v = Linear(d_model, d_model)
+        self.q_proj = Linear(d_model, d_model)
+        self.k_proj = Linear(d_model, d_model)
+        self.v_proj = Linear(d_model, d_model)
 
-        self.w_o = Linear(d_model, d_model)
+        self.output_proj = Linear(d_model, d_model)
 
     def forward(self, x, token_positions = None):
 
-        v = rearrange(self.w_v(x), "... (num_heads d_h) -> ... num_heads d_h", num_heads = self.num_heads).transpose(-2, -3)
-        k =  rearrange(self.w_k(x), "... (num_heads d_h) -> ... num_heads d_h", num_heads = self.num_heads).transpose(-2, -3)
-        q =  rearrange(self.w_q(x), "... (num_heads d_h) -> ... num_heads d_h", num_heads = self.num_heads).transpose(-2, -3)
+        v = rearrange(self.v_proj(x), "... (num_heads d_h) -> ... num_heads d_h", num_heads = self.num_heads).transpose(-2, -3)
+        k =  rearrange(self.k_proj(x), "... (num_heads d_h) -> ... num_heads d_h", num_heads = self.num_heads).transpose(-2, -3)
+        q =  rearrange(self.q_proj(x), "... (num_heads d_h) -> ... num_heads d_h", num_heads = self.num_heads).transpose(-2, -3)
 
         if token_positions == None:
             token_positions = torch.arange(q.shape[-2])
@@ -152,10 +151,58 @@ class MultiHeadAttention(nn.Module):
 
         multihead_concat = rearrange(multihead.transpose(-3, -2), "... num_heads d_h -> ... (num_heads d_h)")
 
-        return self.w_o(multihead_concat)
+        return self.output_proj(multihead_concat)
+
+        
+class TransformerBlock(nn.Module):
+
+    def __init__(self, d_model: int, num_heads: int, d_ff: int, max_seq_len: int = None, theta: float = None):
+
+        super().__init__()
+        self.ln1 = RMSNorm(d_model)
+        self.ln2 = RMSNorm(d_model)
+
+        self.attn = MultiHeadAttention(d_model=d_model, num_heads=num_heads, max_seq_len=max_seq_len, theta=theta)
+        self.ffn = SwiGLU(d_model=d_model, d_ff=d_ff)
+
+    def forward(self, x: torch.Tensor, token_positions = None):
+
+
+        x = self.attn(self.ln1(x), token_positions) + x
+        output = self.ffn(self.ln2(x)) + x
+
+        return output
+
+
+class TransformerLM(nn.Module):
+
+    def __init__(self, d_model: int, num_heads: int, d_ff: int, vocab_size: int, context_length: int, num_layers: int, theta: float):
+        super().__init__()
+
+        self.num_layers = num_layers
+        self.token_embeddings = Embedding(num_embeddings=vocab_size, embedding_dim=d_model)
+
+        self.layers = nn.ModuleList([TransformerBlock(d_model=d_model, num_heads=num_heads, d_ff=d_ff, max_seq_len=context_length, theta=theta) for i in range(num_layers)])
+
+        self.ln_final = RMSNorm(d_model=d_model)
+
+        self.lm_head = Linear(d_model, vocab_size)
+
+    def forward(self, x, token_positions: torch.Tensor = None):
+
+        x = self.token_embeddings(x)
+
+        for layer in self.layers:
+            x = layer(x, token_positions)
+        
+        x = self.ln_final(x)
+
+        x = self.lm_head(x)
+
+        return x
 
         
 
 
 
-        
+
